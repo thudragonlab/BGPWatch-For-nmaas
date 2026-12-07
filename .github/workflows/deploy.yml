@@ -162,6 +162,8 @@ jobs:
             helm repo index ./dist --url "${CHART_REPO_URL}"
           fi
 
+          cp static/index.html dist/index.html
+
           echo "--- packaged files ---"
           ls -l dist
           echo "--- index versions ---"

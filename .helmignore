@@ -15,6 +15,7 @@ node_modules/
 
 # 根目录辅助文件
 Makefile
+static/
 
 # 已打包的 Chart
 *.tgz
