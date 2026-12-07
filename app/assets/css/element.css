@@ -1,0 +1,10 @@
+:root {
+  --el-color-primary: #713786 !important;
+  --el-color-primary-rgb: 113, 55, 134 !important;
+  --el-color-primary-light-3: #a57ab4 !important;
+  --el-color-primary-light-5: #c8a8d1 !important;
+  --el-color-primary-light-7: #e2d1e7 !important;
+  --el-color-primary-light-8: #eee3f1 !important;
+  --el-color-primary-light-9: #f6f1f8 !important;
+  --el-color-primary-dark-2: #5a2c6b !important;
+}

@@ -1,0 +1,26 @@
+# Patterns to ignore when building packages.
+# This supports shell glob matching, relative path matching, and
+# negation (prefixed with !). Only one pattern per line.
+.DS_Store
+
+# VCS
+.git/
+.gitignore
+.gitlab-ci.yml
+
+# Nuxt 应用与构建产物（Chart 只需要 Chart.yaml / values.yaml / templates）
+app/
+dist/
+node_modules/
+
+# 根目录辅助文件
+Makefile
+
+# 已打包的 Chart
+*.tgz
+
+# IDE
+.idea/
+.vscode/
+README.md
+.github/

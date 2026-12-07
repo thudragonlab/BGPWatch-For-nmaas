@@ -1,0 +1,50 @@
+# BGPWatch 前端 Helm Chart 默认值。
+# 所有字段均可通过 `helm install --set key=value` 或自定义 values 文件覆盖。
+
+replicaCount: 1
+
+image:
+  repository: dragonlab/bgpwatch-frontend
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+securityContext:
+  runAsUser: 1000
+  runAsNonRoot: true
+
+# 覆盖 Chart 名称（可选）。
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 3000
+
+frontend:
+  # 注入到容器的 NUXT_PUBLIC_API_BASE。
+  # 默认指向完整地址：容器内 SSR 中间件会按需把 /myapi 代理到该地址；
+  # 若网关已统一处理 /myapi 转发，可改为 /myapi。
+  apiBase: "https://bgpwatch.cgtf.net/myapi"
+
+ingress:
+  enabled: true
+  className: "public"
+  annotations: {}
+  hosts:
+    # 这里的 host 留空，NMaaS 在部署时会通过 --set 强行覆盖它
+    - host: ""
+      paths:
+        # paths 必须写死，且格式标准，防止 NMaaS 覆盖时丢掉
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: nmaas-wildcard-secret
+      hosts: []
+      
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi

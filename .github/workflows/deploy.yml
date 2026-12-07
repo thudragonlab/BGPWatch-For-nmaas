@@ -1,0 +1,127 @@
+name: Build and Deploy BGPWatch
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+# 必须有写权限才能推送到 gh-pages 和 ghcr.io
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE_BASE: "ghcr.io/${{ github.repository_owner }}/bgpwatch-frontend"
+  CHART_NAME: "bgpwatch-helm"
+  PROJECT_ID: "52102"
+
+jobs:
+  # ================= 1. 构建并推送镜像 =================
+  build-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and Push Docker Image
+        run: |
+          export IMAGE_TAG="v1.0.${{ github.run_number }}"
+          echo "当前构建的镜像版本为: $IMAGE_TAG"
+          
+          docker buildx build --platform linux/amd64 --provenance=false \
+            -f app/Dockerfile \
+            -t $IMAGE_BASE:$IMAGE_TAG \
+            -t $IMAGE_BASE:latest \
+            --push app
+
+  # ================= 2. 打包 Helm Chart =================
+  package-chart:
+    needs: build-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4.1.0
+        with:
+          version: 'v3.14.0'
+
+      - name: Package Helm Chart
+        run: |
+          export CHART_VER="0.1.${{ github.run_number }}"
+          echo "当前打包的 Chart 版本为: $CHART_VER"
+          
+          sed -i "s/^version:.*/version: ${CHART_VER}/" Chart.yaml
+          sed -i "s|^  repository:.*|  repository: ${IMAGE_BASE}|" values.yaml
+          sed -i "s/^  tag:.*/  tag: \"v1.0.${{ github.run_number }}\"/" values.yaml
+          
+          helm package . -d ./dist
+          
+          # 【关键新增】生成 GitHub Pages 需要的 index.yaml
+          # 请将 <你的仓库名> 替换为真实的仓库名，例如 https://thudragonlab.github.io/bgpwatch-helm
+          helm repo index ./dist --url https://thudragonlab.github.io/BGPWatch-For-nmaas
+          
+      - name: Upload Chart Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: helm-chart
+          path: dist/
+          retention-days: 7
+
+  # ================= 3. 推送 Chart =================
+  push-chart:
+    needs: package-chart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Chart Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: helm-chart
+          path: dist/
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4.1.0
+        with:
+          version: 'v3.14.0'
+
+      # ----- 推送到 GitHub Pages (普通 HTTP 仓库) -----
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: gh-pages
+
+      # ----- 推送到 GitHub Container Registry (OCI 仓库) -----
+      - name: Login to GitHub Container Registry
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Push Chart to GitHub Registry
+        run: |
+          echo "正在推送 Chart 到 GitHub OCI..."
+          helm push dist/$CHART_NAME-*.tgz oci://ghcr.io/${{ github.repository_owner }}/charts
+
+      # ----- 推送到清华 GitLab (保留原逻辑) -----
+      - name: Push Chart to Tsinghua GitLab
+        run: |
+          export HELM_REPO="https://git.tsinghua.edu.cn/api/v4/projects/$PROJECT_ID/packages/helm/api/stable/charts"
+          echo "正在推送 Chart 到清华 GitLab..."
+          CHART_FILE=$(ls dist/$CHART_NAME-*.tgz)
+          
+          curl --fail-with-body --request POST \
+            --form "chart=@${CHART_FILE}" \
+            --user "oauth2:${{ secrets.GITLAB_TOKEN }}" \
+            "$HELM_REPO"

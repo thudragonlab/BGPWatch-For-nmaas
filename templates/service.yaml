@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  # 名字也改成实例名
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "bgpwatch-helm.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    # 匹配 StatefulSet 的标签
+    app: {{ .Release.Name }}

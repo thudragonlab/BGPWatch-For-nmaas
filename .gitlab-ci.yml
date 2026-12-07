@@ -1,0 +1,73 @@
+stages:
+  - build
+  - package
+  - push_chart
+
+variables:
+  ACR_BASE: "crpi-hf7t53wr33nt4voj.eu-central-1.personal.cr.aliyuncs.com/dragonlab"
+  DOCKER_IMAGE: "${ACR_BASE}/bgpwatch-frontend"
+  CHART_NAME: "bgpwatch-helm"
+  PROJECT_ID: "52102"
+
+# ================= 1. 构建镜像 =================
+build-image:
+  stage: build
+  image: ${ACR_BASE}/alpine:3.19
+  tags:
+    - bgpwatch-docker
+  before_script:
+    - "apk add --no-cache docker-cli"
+    - "echo \"$ALIYUN_PASSWORD\" | docker login -u \"$ALIYUN_USERNAME\" ${ACR_BASE} --password-stdin"
+  script:
+    - "export IMAGE_TAG=\"v1.0.${CI_PIPELINE_IID}\""
+    - "echo \"当前构建的镜像版本为: $IMAGE_TAG\""
+    - "docker build -f app/Dockerfile -t $DOCKER_IMAGE:$IMAGE_TAG -t $DOCKER_IMAGE:latest app"
+    - "docker push $DOCKER_IMAGE:$IMAGE_TAG"
+    - "docker push $DOCKER_IMAGE:latest"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+
+# ================= 2. 打包 Helm Chart =================
+package-chart:
+  stage: package
+  image: ${ACR_BASE}/alpine:3.19
+  tags:
+    - bgpwatch-docker
+  before_script:
+    - "apk add --no-cache curl tar"
+    - "curl -fsSL -o /tmp/helm.tar.gz https://mirrors.huaweicloud.com/helm/v3.14.0/helm-v3.14.0-linux-amd64.tar.gz"
+    - "tar -zxvf /tmp/helm.tar.gz -C /tmp"
+    - "mv /tmp/linux-amd64/helm /usr/local/bin/helm"
+  script:
+    - "export CHART_VER=\"0.1.${CI_PIPELINE_IID}\""
+    - "sed -i \"s/^version:.*/version: ${CHART_VER}/\" Chart.yaml"
+    - "sed -i \"s|^  repository:.*|  repository: ${DOCKER_IMAGE}|\" values.yaml"
+    - "sed -i \"s/^  tag:.*/  tag: \\\"v1.0.${CI_PIPELINE_IID}\\\"/\" values.yaml"
+    - "helm package . -d ./dist"
+  artifacts:
+    paths:
+      - dist/*.tgz
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+
+# ================= 3. 推送 Chart =================
+push-chart:
+  stage: push_chart
+  image: ${ACR_BASE}/alpine:3.19
+  dependencies:
+    - package-chart
+  tags:
+    - bgpwatch-docker
+  before_script:
+    # 只需要安装 curl，不需要 git 和 helm 了
+    - "apk add --no-cache curl"
+  script:
+    - "export HELM_REPO=\"https://git.tsinghua.edu.cn/api/v4/projects/$PROJECT_ID/packages/helm/api/stable/charts\""
+    - "echo \"正在使用 curl 直接上传 Chart 到 GitLab...\""
+    # 核心修改：用 ls 匹配出真实的文件名，赋值给变量 CHART_FILE
+    - "CHART_FILE=$(ls dist/$CHART_NAME-*.tgz)"
+    # 将 CHART_FILE 传给 curl
+    - "curl --fail-with-body --request POST --form \"chart=@${CHART_FILE}\" --user \"oauth2:$GITLAB_TOKEN\" \"$HELM_REPO\""
+    - "echo \"Chart 推送成功！\""
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'

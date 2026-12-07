@@ -1,0 +1,98 @@
+/* 主题令牌。改外观只改「种子」一段，其余由 color-mix 推导。 */
+:root {
+  --seed-bg: #f0f0f0;
+  --seed-surface: #ffffff;
+  --seed-text: #2c3e50;
+  --seed-muted: #606266;
+  --seed-accent: #8d4ddc;
+  --seed-accent-2: #4b127d;
+  --seed-success: #67c23a;
+  --seed-danger: #f56c6c;
+  --seed-warning: #e6a23c;
+
+  --font-sans: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+  --font-mono: 'SFMono-Regular', 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 15px;
+  --text-lg: 17px;
+  --text-xl: 18px;
+  --text-display: clamp(26px, 4vw, 34px);
+  --text-code: 0.85em;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.2;
+  --leading-body: 1.6;
+  --leading-code: 1.7;
+  --tracking-tight: -0.02em;
+  --tracking-brand: 0.02em;
+  --tracking-label: 0.08em;
+  --tracking-eyebrow: 0.14em;
+
+  --bg: var(--seed-bg);
+  --bg-soft: color-mix(in srgb, var(--seed-surface) 46%, var(--seed-bg));
+  --surface: color-mix(in srgb, var(--seed-surface) 72%, transparent);
+  --surface-strong: var(--seed-surface);
+  --text: var(--seed-text);
+  --text-muted: var(--seed-muted);
+  --code-text: color-mix(in srgb, var(--seed-text) 72%, var(--seed-muted));
+
+  --accent: var(--seed-accent);
+  --accent-2: var(--seed-accent-2);
+  --accent-faint: color-mix(in srgb, var(--seed-accent) 8%, transparent);
+  --accent-soft: color-mix(in srgb, var(--seed-accent) 14%, transparent);
+  --accent-line: color-mix(in srgb, var(--seed-accent) 18%, transparent);
+  --accent-wash: color-mix(in srgb, var(--seed-accent) 18%, transparent);
+  --accent-2-wash: color-mix(in srgb, var(--seed-accent-2) 16%, transparent);
+  --accent-hover: color-mix(in srgb, var(--seed-accent) 24%, transparent);
+  --accent-border: color-mix(in srgb, var(--seed-accent) 40%, transparent);
+  --accent-border-strong: color-mix(in srgb, var(--seed-accent) 60%, transparent);
+  --accent-glow: color-mix(in srgb, var(--seed-accent) 80%, transparent);
+
+  --success: var(--seed-success);
+  --success-ring: color-mix(in srgb, var(--seed-success) 14%, transparent);
+  --success-line: color-mix(in srgb, var(--seed-success) 30%, transparent);
+  --success-border: color-mix(in srgb, var(--seed-success) 35%, transparent);
+
+  --danger: var(--seed-danger);
+  --danger-text: color-mix(in srgb, var(--seed-danger) 38%, white);
+  --danger-soft: color-mix(in srgb, var(--seed-danger) 8%, transparent);
+  --danger-ring: color-mix(in srgb, var(--seed-danger) 14%, transparent);
+  --danger-code: color-mix(in srgb, var(--seed-danger) 16%, transparent);
+  --danger-banner: color-mix(in srgb, var(--seed-danger) 28%, transparent);
+  --danger-line: color-mix(in srgb, var(--seed-danger) 30%, transparent);
+  --danger-border: color-mix(in srgb, var(--seed-danger) 35%, transparent);
+
+  --warning: var(--seed-warning);
+  --warning-ring: color-mix(in srgb, var(--seed-warning) 14%, transparent);
+  --warning-line: color-mix(in srgb, var(--seed-warning) 30%, transparent);
+
+  --border: #dcdfe6;
+  --muted-faint: color-mix(in srgb, var(--seed-muted) 6%, transparent);
+  --muted-soft: color-mix(in srgb, var(--seed-muted) 8%, transparent);
+  --hover: var(--muted-soft);
+  --muted-ring: color-mix(in srgb, var(--seed-muted) 12%, transparent);
+  --shimmer-from: color-mix(in srgb, var(--seed-muted) 10%, transparent);
+  --shimmer-to: color-mix(in srgb, var(--seed-muted) 22%, transparent);
+
+  --shadow: rgba(0, 0, 0, 0.12);
+  --inset: #ffffff;
+  --overlay: rgba(0, 0, 0, 0.5);
+  --min-font-size: 12px;
+  --middle-font-size: 14px;
+  --max-font-size: 30px;
+  --subtitle-font-size: 20px;
+  --border-radius-deg: 5px;
+  --animation-during: 0.3s;
+  --shadow-args: 7px 6px 11px -5px #00000071;
+  --tips: color-mix(in srgb, var(--bg-soft) 55%, transparent);
+  --sidebar: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--seed-surface) 92%, transparent),
+    color-mix(in srgb, var(--seed-bg) 96%, transparent)
+  );
+  --card: #ffffff;
+  --brand-mark: linear-gradient(135deg, var(--accent), var(--accent-2));
+  --shimmer: linear-gradient(90deg, var(--shimmer-from), var(--shimmer-to), var(--shimmer-from));
+}
