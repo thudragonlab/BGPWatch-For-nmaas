@@ -25,7 +25,7 @@ build-image:
     - "docker push $DOCKER_IMAGE:$IMAGE_TAG"
     - "docker push $DOCKER_IMAGE:latest"
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
 # ================= 2. 打包 Helm Chart =================
 package-chart:
@@ -48,7 +48,7 @@ package-chart:
     paths:
       - dist/*.tgz
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
 # ================= 3. 推送 Chart =================
 push-chart:
@@ -70,4 +70,4 @@ push-chart:
     - "curl --fail-with-body --request POST --form \"chart=@${CHART_FILE}\" --user \"oauth2:$GITLAB_TOKEN\" \"$HELM_REPO\""
     - "echo \"Chart 推送成功！\""
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "main"'

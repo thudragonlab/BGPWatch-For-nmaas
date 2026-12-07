@@ -1,12 +1,12 @@
 apiVersion: v2
 name: bgpwatch-helm
-description: BGPWatch 前端（Nuxt 3）部署 Chart
+description: BGPWatch Platform Chart
 type: application
 
-# Chart 版本：与 Makefile 中的 CHART_VER 保持一致（Chart.yaml 是唯一事实来源）。
-version: 0.1.2 
+# Placeholder only. CI replaces this with the next published chart version.
+version: 0.1.0
 
-# 对应 Docker 镜像版本，与 app/package.json 的 version 对齐。
+# Keep in sync with the application major version (app/package.json).
 appVersion: "1.0.0"
 
 keywords:

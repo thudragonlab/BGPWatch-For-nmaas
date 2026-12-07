@@ -6,7 +6,12 @@ on:
       - main
       - master
 
-# 必须有写权限才能推送到 gh-pages 和 ghcr.io
+# Serialize releases: two runs must not compute the same next version.
+concurrency:
+  group: bgpwatch-release
+  cancel-in-progress: false
+
+# contents: push to gh-pages; packages: push image to ghcr.io
 permissions:
   contents: write
   packages: write
@@ -14,12 +19,71 @@ permissions:
 env:
   IMAGE_BASE: "ghcr.io/${{ github.repository_owner }}/bgpwatch-frontend"
   CHART_NAME: "bgpwatch-helm"
-  PROJECT_ID: "52102"
+  CHART_REPO_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+  INDEX_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/index.yaml"
 
 jobs:
+  # ================= 0. 计算本次发布版本（唯一来源） =================
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Resolve next chart version
+        id: version
+        run: |
+          set -euo pipefail
+
+          BASE_VERSION="$(sed -nE 's/^version:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' Chart.yaml | head -n1)"
+          echo "Chart.yaml placeholder version: ${BASE_VERSION}"
+
+          if ! [[ "${BASE_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Chart.yaml has an invalid placeholder version: ${BASE_VERSION}"
+            exit 1
+          fi
+
+          # Cache-buster avoids the GitHub Pages CDN returning a stale index.
+          HTTP_CODE="$(curl -sSL -o /tmp/index.yaml -w '%{http_code}' \
+            --retry 3 --retry-delay 3 \
+            "${INDEX_URL}?ts=$(date +%s)" || true)"
+          echo "Published index.yaml HTTP status: ${HTTP_CODE}"
+
+          if [ "${HTTP_CODE}" = "404" ]; then
+            # First release: publish the placeholder version as-is.
+            NEXT="${BASE_VERSION}"
+          elif [ "${HTTP_CODE}" = "200" ]; then
+            LATEST="$(grep -E '^[[:space:]]+version:' /tmp/index.yaml \
+              | sed -E 's/^[[:space:]]+version:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/' \
+              | sort -V | tail -n1)"
+            if [ -z "${LATEST}" ]; then
+              echo "::error::index.yaml fetched but contains no chart version"
+              exit 1
+            fi
+            echo "Latest published version: ${LATEST}"
+
+            IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST}"
+            if ! [[ "${MAJOR}" =~ ^[0-9]+$ && "${MINOR}" =~ ^[0-9]+$ && "${PATCH}" =~ ^[0-9]+$ ]]; then
+              echo "::error::Unexpected published version format: ${LATEST}"
+              exit 1
+            fi
+            NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          else
+            echo "::error::Failed to fetch ${INDEX_URL} (HTTP ${HTTP_CODE})"
+            exit 1
+          fi
+
+          echo "Next version: ${NEXT}"
+          echo "version=${NEXT}" >> "$GITHUB_OUTPUT"
+
   # ================= 1. 构建并推送镜像 =================
   build-image:
+    needs: prepare
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -36,19 +100,20 @@ jobs:
 
       - name: Build and Push Docker Image
         run: |
-          export IMAGE_TAG="v1.0.${{ github.run_number }}"
-          echo "当前构建的镜像版本为: $IMAGE_TAG"
-          
+          set -euo pipefail
+          echo "Building image with tag: ${VERSION}"
           docker buildx build --platform linux/amd64 --provenance=false \
             -f app/Dockerfile \
-            -t $IMAGE_BASE:$IMAGE_TAG \
-            -t $IMAGE_BASE:latest \
+            -t "${IMAGE_BASE}:${VERSION}" \
+            -t "${IMAGE_BASE}:latest" \
             --push app
 
   # ================= 2. 打包 Helm Chart =================
   package-chart:
-    needs: build-image
+    needs: [prepare, build-image]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -58,21 +123,50 @@ jobs:
         with:
           version: 'v3.14.0'
 
-      - name: Package Helm Chart
+      - name: Download published index for merge
         run: |
-          export CHART_VER="0.1.${{ github.run_number }}"
-          echo "当前打包的 Chart 版本为: $CHART_VER"
-          
-          sed -i "s/^version:.*/version: ${CHART_VER}/" Chart.yaml
-          sed -i "s|^  repository:.*|  repository: ${IMAGE_BASE}|" values.yaml
-          sed -i "s/^  tag:.*/  tag: \"v1.0.${{ github.run_number }}\"/" values.yaml
-          
+          set -euo pipefail
+          HTTP_CODE="$(curl -sSL -o /tmp/index.yaml -w '%{http_code}' \
+            --retry 3 --retry-delay 3 \
+            "${INDEX_URL}?ts=$(date +%s)" || true)"
+          if [ "${HTTP_CODE}" = "200" ]; then
+            echo "Fetched published index.yaml; old versions will be merged."
+          else
+            echo "No published index.yaml (HTTP ${HTTP_CODE}); creating a new one."
+            rm -f /tmp/index.yaml
+          fi
+
+      - name: Apply version to Chart.yaml and values.yaml
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^version:.*/version: ${VERSION}/" Chart.yaml
+          sed -i -E "s|^  repository:.*|  repository: ${IMAGE_BASE}|" values.yaml
+          sed -i -E "s|^  tag:.*|  tag: \"${VERSION}\"|" values.yaml
+
+          echo "--- Chart.yaml ---"
+          grep -E '^(version|appVersion):' Chart.yaml
+          echo "--- values.yaml image block ---"
+          sed -n '/^image:/,/^securityContext:/p' values.yaml
+
+      - name: Package chart and refresh index
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          rm -f dist/*.tgz dist/index.yaml
+
           helm package . -d ./dist
-          
-          # 【关键新增】生成 GitHub Pages 需要的 index.yaml
-          # 请将 <你的仓库名> 替换为真实的仓库名，例如 https://thudragonlab.github.io/bgpwatch-helm
-          helm repo index ./dist --url https://thudragonlab.github.io/BGPWatch-For-nmaas
-          
+
+          if [ -f /tmp/index.yaml ]; then
+            helm repo index ./dist --url "${CHART_REPO_URL}" --merge /tmp/index.yaml
+          else
+            helm repo index ./dist --url "${CHART_REPO_URL}"
+          fi
+
+          echo "--- packaged files ---"
+          ls -l dist
+          echo "--- index versions ---"
+          grep -E '^[[:space:]]+version:' dist/index.yaml | sort -u
+
       - name: Upload Chart Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -80,7 +174,7 @@ jobs:
           path: dist/
           retention-days: 7
 
-  # ================= 3. 推送 Chart =================
+  # ================= 3. 发布 Chart 到 GitHub Pages =================
   push-chart:
     needs: package-chart
     runs-on: ubuntu-latest
@@ -91,37 +185,26 @@ jobs:
           name: helm-chart
           path: dist/
 
-      - name: Install Helm
-        uses: azure/setup-helm@v4.1.0
-        with:
-          version: 'v3.14.0'
-
-      # ----- 推送到 GitHub Pages (普通 HTTP 仓库) -----
-      - name: Deploy to GitHub Pages
+      - name: Deploy Chart to GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           publish_branch: gh-pages
+          # Keep previously published .tgz files referenced by the merged index.
+          keep_files: true
 
-      # ----- 推送到 GitHub Container Registry (OCI 仓库) -----
+      - name: Install Helm
+        uses: azure/setup-helm@v4.1.0
+        with:
+          version: 'v3.14.0'
+
       - name: Login to GitHub Container Registry
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin
 
       - name: Push Chart to GitHub Registry
         run: |
-          echo "正在推送 Chart 到 GitHub OCI..."
-          helm push dist/$CHART_NAME-*.tgz oci://ghcr.io/${{ github.repository_owner }}/charts
-
-      # ----- 推送到清华 GitLab (保留原逻辑) -----
-      - name: Push Chart to Tsinghua GitLab
-        run: |
-          export HELM_REPO="https://git.tsinghua.edu.cn/api/v4/projects/$PROJECT_ID/packages/helm/api/stable/charts"
-          echo "正在推送 Chart 到清华 GitLab..."
-          CHART_FILE=$(ls dist/$CHART_NAME-*.tgz)
-          
-          curl --fail-with-body --request POST \
-            --form "chart=@${CHART_FILE}" \
-            --user "oauth2:${{ secrets.GITLAB_TOKEN }}" \
-            "$HELM_REPO"
+          set -euo pipefail
+          CHART_FILE="$(ls dist/${CHART_NAME}-*.tgz)"
+          helm push "${CHART_FILE}" "oci://ghcr.io/${{ github.repository_owner }}/charts"
