@@ -6,7 +6,6 @@ type: application
 # Placeholder only. CI replaces this with the next published chart version.
 version: 0.1.0
 
-# Keep in sync with the application major version (app/package.json).
 appVersion: "1.0.0"
 
 keywords:
