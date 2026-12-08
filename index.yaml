@@ -3,9 +3,9 @@ entries:
   bgpwatch-helm:
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-07T08:31:26.126875496Z"
+    created: "2026-12-08T00:56:41.02189298Z"
     description: BGPWatch Platform Chart
-    digest: a2144156c49c7f37b301f7d92622d812fe9d60ce2f8fd3361add93fa3a92f592
+    digest: a524336c6c66b37f1a4a51ba03a5a45f8ed02e6d3f16f52a667903ff5b3deba6
     keywords:
     - bgpwatch
     - nuxt
@@ -33,4 +33,4 @@ entries:
     urls:
     - https://thudragonlab.github.io/BGPWatch-For-nmaas/bgpwatch-helm-0.1.8.tgz
     version: 0.1.8
-generated: "2026-12-07T08:31:26.126195127Z"
+generated: "2026-12-08T00:56:41.021428683Z"
